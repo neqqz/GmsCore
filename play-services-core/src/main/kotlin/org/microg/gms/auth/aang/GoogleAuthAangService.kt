@@ -57,6 +57,11 @@ class GoogleAuthAangService : BaseService(TAG, GmsService.GOOGLE_AUTH_AANG) {
 private class GoogleAuthAangServiceImpl(private val service: LifecycleService, private val packageName: String) : Binder() {
     private val context: Context get() = service
 
+    init {
+        // the client drops the connection unless the binder reports this descriptor
+        attachInterface(null, SERVICE)
+    }
+
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
         if (code !in 1..5) return super.onTransact(code, data, reply, flags)
         data.enforceInterface(SERVICE)
