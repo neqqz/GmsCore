@@ -31,6 +31,7 @@ import org.microg.gms.common.GmsService
 import org.microg.gms.common.GooglePackagePermission
 import org.microg.gms.common.PackageUtils
 import org.microg.safeparcel.AutoSafeParcelable
+import org.microg.safeparcel.SafeParceled
 
 private const val TAG = "GoogleAuthAang"
 private const val SERVICE = "com.google.android.gms.auth.aang.internal.IGoogleAuthAangService"
