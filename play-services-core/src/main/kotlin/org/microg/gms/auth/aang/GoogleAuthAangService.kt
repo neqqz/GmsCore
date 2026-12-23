@@ -76,14 +76,15 @@ private class GoogleAuthAangServiceImpl(private val service: LifecycleService, p
             2 -> {
                 requirePermission(GooglePackagePermission.AUTH)
                 val request = if (data.readInt() != 0) TokenRequest.CREATOR.createFromParcel(data) else null
-                respond(callback, 2) { getToken(request!!) }
+                respond(callback, 2) { getToken(request ?: throw IllegalArgumentException("Missing TokenRequest")) }
             }
 
             else -> {
                 Log.w(TAG, "Not yet implemented: transaction $code")
                 val error = Status(CommonStatusCodes.INTERNAL_ERROR, "Not implemented")
                 when (code) {
-                    3 -> IStatusCallback.Stub.asInterface(callback).onResult(error)
+                    3 -> runCatching { IStatusCallback.Stub.asInterface(callback)?.onResult(error) }
+                        .onFailure { Log.w(TAG, "Could not deliver error result", it) }
                     4 -> send(callback, 3, error) { writeInt(0) }
                     else -> send(callback, 4, error) { writeInt(0) }
                 }
@@ -139,24 +140,31 @@ private class GoogleAuthAangServiceImpl(private val service: LifecycleService, p
 
     private fun getToken(request: TokenRequest): TokenResult {
         val accountManager = AccountManager.get(context)
+        val targetName = request.account?.name
+        val targetType = request.account?.type
+        val targetGaiaId = request.gaiaId ?: request.account?.gaiaId
         val account = googleAccounts().firstOrNull {
-            if (request.account != null) it.name == request.account?.name
-            else request.gaiaId != null && accountManager.getUserData(it, "GoogleUserId") == request.gaiaId
+            when {
+                !targetName.isNullOrEmpty() -> it.name == targetName && (targetType.isNullOrEmpty() || it.type == targetType)
+                !targetGaiaId.isNullOrEmpty() -> accountManager.getUserData(it, "GoogleUserId") == targetGaiaId
+                else -> false
+            }
         } ?: throw IllegalArgumentException("Account not found")
         val authManager = AuthManager(context, account.name, packageName, request.serviceString())
         if (request.delegationType != 0) authManager.setDelegation(request.delegationType, request.delegateeUserId)
         val response = authManager.requestAuthWithBackgroundResolution(false)
         // shortcut: no consent screen, relies on microG "trust Google" setting; add PendingIntent if a user turns it off
         val token = response.auth ?: throw SecurityException("Access to account not granted")
-        return TokenResult(token, TokenInfo(response.expiry.takeIf { it > 0 }, response.grantedScopes?.split(" ")))
+        val scopes = response.grantedScopes?.split(" ")?.filter { it.isNotEmpty() }
+        return TokenResult(token, TokenInfo(response.expiry.takeIf { it > 0 }, scopes))
     }
 }
 
 private fun TokenRequest.serviceString(): String =
-    oauth2Scopes?.let { "oauth2:" + it.joinToString(" ") }
-        ?: webLogin?.let { "weblogin:" + it.joinToString(" ") }
-        ?: clientLogin?.firstOrNull()
-        ?: audience?.firstOrNull()?.let { "audience:server:client_id:$it" }
+    oauth2Scopes?.takeIf { it.isNotEmpty() }?.let { "oauth2:" + it.joinToString(" ") }
+        ?: webLogin?.takeIf { it.isNotEmpty() }?.let { "weblogin:" + it.joinToString(" ") }
+        ?: clientLogin?.firstOrNull { it.isNotEmpty() }
+        ?: audience?.firstOrNull { it.isNotEmpty() }?.let { "audience:server:client_id:$it" }
         ?: throw IllegalArgumentException("No token type specified")
 
 class AccountInfo(
