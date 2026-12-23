@@ -88,7 +88,7 @@ class GoogleAuthServiceImpl(
             this.service,
             suggestedPackage,
             safeExtras.getInt(AuthManagerServiceImpl.KEY_CALLER_UID, 0),
-            safeExtras.getInt(AuthManagerServiceImpl.KEY_CALLER_PID, 0)
+            safeExtras.getInt(AccountManager.KEY_CALLER_PID, 0)
         )
         if (verifiedPackage.isNullOrEmpty()) {
             runCatching { callback?.onTokenResults(Status(CommonStatusCodes.DEVELOPER_ERROR, "Missing package name"), Bundle.EMPTY) }
